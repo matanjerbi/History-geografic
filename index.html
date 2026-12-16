@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>מכונת הזמן · 5,000 שנות היסטוריה על גלובוס</title>
+  <meta name="description" content="גלובוס תלת־ממדי שבו גוררים את הזמן ורואים אימפריות קמות ונופלות, ערים נוסדות ואירועים משנים את העולם." />
+  <meta name="theme-color" content="#03040a" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%230b1d3a' stroke='%23e8c27a' stroke-width='3'/%3E%3Cpath d='M10 32h44M32 6c-10 12-10 40 0 52M32 6c10 12 10 40 0 52' stroke='%23e8c27a' stroke-width='2.5' fill='none'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;500;700;900&family=Heebo:wght@300;400;500;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="markers"></div>
+
+  <!-- Intro -->
+  <section id="intro">
+    <div class="intro-inner">
+      <div class="intro-kicker">5,000 שנות היסטוריה · גלובוס חי</div>
+      <h1 class="intro-title">מכונת<br/><span>הזמן</span></h1>
+      <p class="intro-sub">גרור את הזמן וראה אימפריות קמות ונופלות,<br/>ערים נוסדות ואירועים שמשנים את פני העולם.</p>
+      <div class="intro-progress"><div id="progress-bar"></div></div>
+      <div id="progress-text">מכין את העולם…</div>
+      <button id="enter-btn" class="enter-btn" disabled><span>צא למסע בזמן</span></button>
+      <div class="credits">גבולות היסטוריים: <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener">historical-basemaps</a> (GPL-3.0) · תצלומי כדור הארץ: NASA · תקצירים: ויקיפדיה. הגבולות בעת העתיקה משוערים.</div>
+    </div>
+  </section>
+
+  <!-- Year display -->
+  <div id="year-hud" class="ui">
+    <div id="era"></div>
+    <div id="year"></div>
+    <div id="year-sub"></div>
+  </div>
+
+  <!-- Top bar -->
+  <header id="topbar" class="ui">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" class="brand-mark"><circle cx="32" cy="32" r="26"/><path d="M6 32h52M32 6c-11 12-11 40 0 52M32 6c11 12 11 40 0 52"/></svg>
+      <div class="brand-name">מכונת הזמן</div>
+    </div>
+    <div class="search-wrap">
+      <div class="search">
+        <svg viewBox="0 0 24 24" class="search-icon"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="search" type="text" placeholder="חפש אימפריה, אירוע או עיר…" autocomplete="off" />
+      </div>
+      <div id="search-results" class="dropdown"></div>
+    </div>
+    <div class="actions">
+      <button id="cine-btn" class="pill-btn on" title="המצלמה עוקבת אחרי האירועים בזמן הניגון">🎬 מצב קולנועי</button>
+      <button id="labels-btn" class="icon-btn on" title="שמות">א</button>
+      <button id="sound-btn" class="icon-btn off" title="צליל">
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 010 7"/><path class="wave" d="M18.5 6a8.5 8.5 0 010 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Card -->
+  <aside id="card">
+    <button class="card-close" id="card-close" title="סגור">×</button>
+    <div class="card-hero" id="card-hero"></div>
+    <div class="card-body">
+      <div class="card-kicker" id="card-kicker"></div>
+      <h2 id="card-title"></h2>
+      <div class="card-sub" id="card-sub"></div>
+      <div class="card-text" id="card-text"></div>
+      <div class="card-actions" id="card-actions"></div>
+      <div id="card-extra"></div>
+    </div>
+  </aside>
+
+  <!-- Event toast during play -->
+  <div id="event-toast"></div>
+
+  <!-- Timeline -->
+  <footer id="timeline" class="ui">
+    <button id="play-btn" class="play-btn" title="נגן / עצור">
+      <svg viewBox="0 0 24 24" class="i-play"><path d="M7 4.5v15l12-7.5z"/></svg>
+      <svg viewBox="0 0 24 24" class="i-pause"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>
+    </button>
+    <div class="track-wrap">
+      <div id="track">
+        <div id="track-events"></div>
+        <div id="track-line"><div id="track-fill"></div></div>
+        <div id="track-ticks"></div>
+        <div id="thumb"><div class="thumb-glow"></div></div>
+      </div>
+    </div>
+    <div class="speed">
+      <button id="speed-btn" class="pill-btn small">×1</button>
+    </div>
+  </footer>
+
+  <div id="toast"></div>
+  <div id="tooltip"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
