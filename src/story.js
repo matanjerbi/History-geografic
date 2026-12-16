@@ -1,6 +1,9 @@
 // Cinematic story player: chapters made of scenes with army arrows, battles, conquests and narration.
 import * as THREE from 'three';
-import { CHAPTERS } from './chapters.js';
+import { CHAPTERS as C1 } from './chapters.js';
+import { CHAPTERS2 } from './chapters2.js';
+const START = { alexander: -334, punic: -264, islam: 622, mongols: 1206, napoleon: 1796, ww2: 1939 };
+const CHAPTERS = [...C1.map(c => ({ ...c, start: START[c.id] })), ...CHAPTERS2].sort((a, b) => a.start - b.start);
 import * as S from './shaders.js';
 
 const $ = id => document.getElementById(id);
