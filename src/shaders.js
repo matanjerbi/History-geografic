@@ -28,6 +28,14 @@ uniform vec3 uSun;
 uniform vec3 uCam;
 uniform vec3 uSelColor;
 uniform vec2 uTopoTexel;
+uniform float uRevOn;
+uniform vec3 uRevCenter;
+uniform float uRevAngle;
+uniform sampler2D uZone;
+uniform float uZoneOn;
+uniform vec3 uZoneCenter;
+uniform float uZoneAngle;
+uniform float uDimBase;
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vW;
@@ -59,8 +67,29 @@ void main() {
   // political layer (crossfade between two historical snapshots)
   vec4 pa = texture2D(uPolA, vUv);
   vec4 pb = texture2D(uPolB, vUv);
-  vec4 pol = mix(pa, pb, uMix);
+  vec3 sp = normalize(vW);
+  float m = uMix;
+  float front = 0.0;
+  if (uRevOn > 0.0) {
+    // conquest spreading outward from a point: snapshot B is revealed inside the growing circle
+    float ang = acos(clamp(dot(sp, uRevCenter), -1.0, 1.0));
+    m = 1.0 - smoothstep(uRevAngle - 0.035, uRevAngle, ang);
+    front = (smoothstep(uRevAngle - 0.05, uRevAngle - 0.01, ang) - smoothstep(uRevAngle - 0.01, uRevAngle + 0.02, ang)) * uRevOn;
+  }
+  vec4 pol = mix(pa, pb, m);
+  col *= uDimBase;
   col = mix(col, pol.rgb * (0.38 + 0.75 * diff), pol.a * uPolAlpha);
+  col += vec3(1.0, 0.85, 0.55) * front * pb.a * 1.6;
+
+  // hand-drawn zones of control, also revealed from a centre outward
+  if (uZoneOn > 0.0) {
+    vec4 z = texture2D(uZone, vUv);
+    float zang = acos(clamp(dot(sp, uZoneCenter), -1.0, 1.0));
+    float zr = 1.0 - smoothstep(uZoneAngle - 0.04, uZoneAngle, zang);
+    float zedge = (smoothstep(uZoneAngle - 0.06, uZoneAngle - 0.01, zang) - smoothstep(uZoneAngle - 0.01, uZoneAngle + 0.02, zang));
+    col = mix(col, z.rgb * (0.5 + 0.7 * diff), z.a * zr * uZoneOn);
+    col += z.rgb * zedge * step(0.05, z.a) * uZoneOn * 1.4;
+  }
 
   // selected region glow
   if (uSelOn > 0.0) {
@@ -151,11 +180,11 @@ void main() {
   gl_Position = projectionMatrix * mv;
   float age = uYear - aFound;
   float appear = smoothstep(0.0, 40.0, age);
-  float birth = exp(-max(age, 0.0) / 25.0) * step(0.0, age); // flash when founded
+  float birth = exp(-max(age, 0.0) / 25.0) * step(0.0, age) * 0.7; // flash when founded
   vec3 n = normalize(w.xyz);
   float facing = smoothstep(0.0, 0.25, dot(n, normalize(uCam - w.xyz)));
   float tw = 0.85 + 0.15 * sin(uTime * 2.0 + aSeed * 40.0);
-  gl_PointSize = (5.5 + birth * 26.0) * uPR * tw * clamp(3.2 / length(uCam), 0.7, 2.2);
+  gl_PointSize = (5.5 + birth * 9.0) * uPR * tw * clamp(3.2 / length(uCam), 0.7, 1.6);
   vA = appear * facing;
 }
 `;
@@ -190,3 +219,89 @@ void main() {
 }
 `
 };
+
+export const arrowVert = /* glsl */`
+varying vec2 vUv;
+varying float vFres;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec3 n = normalize(normalMatrix * normal);
+  vFres = abs(dot(n, normalize(-mv.xyz)));
+  gl_Position = projectionMatrix * mv;
+}
+`;
+export const arrowFrag = /* glsl */`
+uniform float uProgress;
+uniform float uTime;
+uniform float uFade;
+uniform float uLen;
+uniform vec3 uColor;
+varying vec2 vUv;
+varying float vFres;
+void main() {
+  if (vUv.x > uProgress) discard;
+  // moving chevron stripes along the direction of travel
+  float stripe = smoothstep(0.35, 0.5, fract(vUv.x * uLen * 9.0 - uTime * 1.6));
+  float tail = smoothstep(0.0, 0.06, vUv.x);
+  float head = smoothstep(uProgress - 0.12, uProgress, vUv.x);
+  vec3 c = mix(uColor * 0.85, vec3(1.0), 0.25 * stripe + 0.45 * head * step(uProgress, 0.995));
+  float a = (0.55 + 0.45 * vFres) * tail * uFade;
+  gl_FragColor = vec4(c * (0.9 + 0.5 * stripe), a);
+}
+`;
+export const fxVert = /* glsl */`
+uniform float uT;
+uniform float uPR;
+uniform float uScale;
+attribute vec3 aVel;
+attribute float aSize;
+attribute float aLife;
+varying float vA;
+varying float vK;
+void main() {
+  float k = clamp(uT / aLife, 0.0, 1.0);
+  vec3 p = position + aVel * (1.0 - pow(1.0 - k, 2.5));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = aSize * uScale * uPR * (1.0 + k * 1.5) / max(-mv.z, 0.05);
+  vA = (1.0 - k) * step(0.0, uT);
+  vK = k;
+}
+`;
+export const fxFrag = /* glsl */`
+uniform vec3 uColor;
+uniform float uSmoke;
+varying float vA;
+varying float vK;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  if (d > 1.0 || vA <= 0.0) discard;
+  if (uSmoke > 0.5) {
+    float a = smoothstep(1.0, 0.0, d) * vA * 0.55;
+    gl_FragColor = vec4(vec3(0.16, 0.15, 0.14) + 0.08 * (1.0 - vK), a);
+  } else {
+    float core = exp(-d * d * 10.0);
+    vec3 c = mix(uColor, vec3(1.0, 0.95, 0.8), core);
+    gl_FragColor = vec4(c, (core * 0.8 + exp(-d * 3.0) * 0.25) * vA);
+  }
+}
+`;
+export const ringFrag = /* glsl */`
+uniform float uT;
+uniform vec3 uColor;
+varying vec2 vUv;
+void main() {
+  if (uT <= 0.0 || uT >= 1.0) discard;
+  float r = length(vUv - 0.5) * 2.0;
+  float k = clamp(uT, 0.02, 1.0);
+  float w = 0.08 + 0.1 * k;
+  float ring = smoothstep(k - w, k, r) - smoothstep(k, k + 0.02, r);
+  float fill = (1.0 - smoothstep(0.0, k, r)) * 0.08 * (1.0 - k);
+  gl_FragColor = vec4(uColor, (ring + fill) * (1.0 - k) * step(0.0, uT));
+}
+`;
+export const ringVert = /* glsl */`
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;

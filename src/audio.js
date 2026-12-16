@@ -64,6 +64,24 @@ export class SpaceAudio {
     });
   }
 
+  boom(power = 1) {
+    if (!this.on) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const len = 1.6 * power;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(90, t + len);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.45 * Math.min(power, 1.6), t);
+    src.connect(lp).connect(g); g.connect(this.dry); g.connect(this.reverb);
+    src.start(t);
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.7);
+    const og = ctx.createGain(); og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    o.connect(og).connect(this.dry); o.start(t); o.stop(t + 1);
+  }
+
   whoosh(duration = 1.6) {
     if (!this.on) return;
     const ctx = this.ctx, t = ctx.currentTime;

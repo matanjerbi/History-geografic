@@ -15,6 +15,10 @@
   <canvas id="scene"></canvas>
   <div id="labels" aria-hidden="true"></div>
   <div id="markers"></div>
+  <div id="story-layer"></div>
+  <div id="snow"></div>
+  <div id="flash"></div>
+  <div id="title-card"></div>
 
   <!-- Intro -->
   <section id="intro">
@@ -50,6 +54,7 @@
       <div id="search-results" class="dropdown"></div>
     </div>
     <div class="actions">
+      <button id="chapters-btn" class="pill-btn gold">📖 פרקים</button>
       <button id="cine-btn" class="pill-btn on" title="המצלמה עוקבת אחרי האירועים בזמן הניגון">🎬 מצב קולנועי</button>
       <button id="labels-btn" class="icon-btn on" title="שמות">א</button>
       <button id="sound-btn" class="icon-btn off" title="צליל">
@@ -93,6 +98,48 @@
       <button id="speed-btn" class="pill-btn small">×1</button>
     </div>
   </footer>
+
+  <!-- Story HUD -->
+  <aside id="war-card"></aside>
+  <div id="story-hud">
+    <div class="st-top"><span id="st-chapter"></span><span class="st-sep">·</span><span id="st-scene"></span><span id="st-count"></span></div>
+    <div id="st-text"></div>
+    <div class="st-bar"><div id="st-progress"></div></div>
+    <div class="st-controls">
+      <button id="st-exit" class="st-btn" title="יציאה">✕</button>
+      <div id="st-dots"></div>
+      <div class="st-main">
+        <button id="st-voice" class="st-btn" title="קריינות">🎙️</button>
+        <button id="st-prev" class="st-btn" title="סצנה קודמת">⏵</button>
+        <button id="st-play" class="st-btn big playing" title="נגן/עצור"><span class="i-play">▶</span><span class="i-pause">❚❚</span></button>
+        <button id="st-next" class="st-btn" title="סצנה הבאה">⏴</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chapters gallery -->
+  <section id="gallery">
+    <div class="gallery-inner">
+      <div class="g-k">מכונת הזמן</div>
+      <h2 class="g-t">בחר פרק בהיסטוריה</h2>
+      <p class="g-s">כל פרק הוא סרט קצר: הצבאות זזים על המפה, הקרבות מתפוצצים, והאימפריות מתפשטות מול העיניים.</p>
+      <div id="gallery-grid"></div>
+      <button id="gallery-free" class="pill-btn">🌍 או: חקירה חופשית של 5,000 שנה</button>
+    </div>
+  </section>
+
+  <!-- End of chapter -->
+  <section id="end-card">
+    <div class="end-inner">
+      <div id="end-body"></div>
+      <div class="end-actions">
+        <button id="end-next" class="pill-btn gold big"></button>
+        <button id="end-again" class="pill-btn">🔁 שוב</button>
+        <button id="end-all" class="pill-btn">📚 כל הפרקים</button>
+        <button id="end-free" class="pill-btn">🌍 חקירה חופשית</button>
+      </div>
+    </div>
+  </section>
 
   <div id="toast"></div>
   <div id="tooltip"></div>

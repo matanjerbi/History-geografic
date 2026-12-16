@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as S from './shaders.js';
 import { SpaceAudio } from './audio.js';
+import { initStory } from './story.js';
 
 const $ = id => document.getElementById(id);
 const hasWebGL = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
@@ -210,7 +211,9 @@ async function buildWorld(onProgress) {
       uDay: { value: day }, uNight: { value: night }, uTopo: { value: topo }, uWater: { value: water },
       uPolA: { value: blankTex }, uPolB: { value: blankTex }, uSel: { value: selTex }, uMix: { value: 0 }, uLights: { value: 0 },
       uPolAlpha: { value: 0 }, uSelOn: { value: 0 }, uSelColor: { value: new THREE.Color('#fff') }, uTime: U.uTime,
-      uSun: { value: sunDir }, uCam: U.uCam, uTopoTexel: { value: new THREE.Vector2(1 / 2048, 1 / 1024) }
+      uSun: { value: sunDir }, uCam: U.uCam, uTopoTexel: { value: new THREE.Vector2(1 / 2048, 1 / 1024) },
+      uRevOn: { value: 0 }, uRevCenter: { value: new THREE.Vector3(1, 0, 0) }, uRevAngle: { value: 0 },
+      uZone: { value: blankTex }, uZoneOn: { value: 0 }, uZoneCenter: { value: new THREE.Vector3(1, 0, 0) }, uZoneAngle: { value: 0 }, uDimBase: { value: 1 }
     },
     vertexShader: S.globeVert, fragmentShader: S.globeFrag
   });
@@ -280,6 +283,7 @@ function posToYear(p) {
 
 let pendingTex = false;
 function setYear(y, { fromPlay = false } = {}) {
+  if (T.locked) return;
   const ys = D.years;
   y = Math.max(ys[0].year, Math.min(ys[ys.length - 1].year, y));
   const prev = T.year;
@@ -812,7 +816,7 @@ function wireUI() {
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; canvas.classList.add('dragging'); G.lastInteraction = performance.now(); flight = null; });
   addEventListener('pointerup', e => {
     canvas.classList.remove('dragging');
-    if (down && e.target === canvas && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+    if (down && e.target === canvas && !document.body.classList.contains('story') && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
       const ll = pickLatLon(e.clientX, e.clientY);
       if (ll) openRegion(ll[0], ll[1]); else closeCard();
     }
@@ -821,7 +825,7 @@ function wireUI() {
   // hover tooltip with the region name
   let hoverT = 0;
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || down || !G.introDone) return;
+    if (e.pointerType !== 'mouse' || down || !G.introDone || document.body.classList.contains('story')) { hideTip(); return; }
     const now = performance.now();
     if (now - hoverT < 70) return;
     hoverT = now;
@@ -841,6 +845,7 @@ function wireUI() {
 // Loop
 // =====================================================================
 let lastT = performance.now();
+let story = null;
 function frame() {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -849,7 +854,9 @@ function frame() {
   finalPass.uniforms.uTime.value = U.uTime.value;
   for (const t of tweens) if (t(now)) tweens.delete(t);
   tickTime(dt);
-  if (flight) runFlight(now);
+  const storyOwnsCamera = story?.update(now);
+  if (storyOwnsCamera) { /* story drives the camera */ }
+  else if (flight) runFlight(now);
   else {
     controls.rotateSpeed = 0.18 + 0.3 * (camera.position.length() - 1);
     // slow idle drift when nobody touches the globe
@@ -899,8 +906,7 @@ async function enter() {
   G.introDone = true;
   controls.enabled = true;
   document.body.classList.add('show-ui');
-  setTimeout(() => { toast(isMobile ? 'גרור את הגלובוס · הקש על מקום · גרור את פס הזמן' : 'רווח = נגן/עצור · חיצים = זמן · לחץ על כל מקום בעולם', 5000); }, 800);
-  setTimeout(play, 1600);
+  setTimeout(() => story.openGallery(), 900);
 }
 
 (async function boot() {
@@ -913,6 +919,8 @@ async function enter() {
     await buildWorld(prog);
     await loadSnap(D.years[0].year); prog();
     buildTrack(); buildMarkers(); wireUI();
+    story = initStory({ scene, camera, controls, globeMat, U, T, D, G, loadSnap, buildTexture, toVec, fmtYear, eraOf, audio, isMobile, setYear, pause, toast, closeCard,
+      tweenU: (u, to, ms) => tweenU(u, to, ms) });
     setYear(D.years[0].year);
     await ensureTextures();
     $('progress-text').textContent = 'העולם מוכן';
@@ -920,7 +928,7 @@ async function enter() {
     btn.disabled = false; btn.classList.add('ready');
     btn.onclick = enter;
     frame();
-    window.__tm = { T, G, D, setYear, frame, camera, controls, flyToLatLon, openRegion, openEvent, play, pause, enterNow: () => { $('intro').style.display = 'none'; G.introDone = true; controls.enabled = true; document.body.classList.add('show-ui'); globeMat.uniforms.uPolAlpha.value = 1; } };
+    window.__tm = { composer, renderer, scene, globeMat, story, T, G, D, setYear, frame, camera, controls, flyToLatLon, openRegion, openEvent, play, pause, enterNow: () => { $('intro').style.display = 'none'; G.introDone = true; controls.enabled = true; document.body.classList.add('show-ui'); globeMat.uniforms.uPolAlpha.value = 1; } };
   } catch (e) {
     console.error(e);
     $('progress-text').textContent = 'משהו השתבש בטעינה. נסה לרענן.';
