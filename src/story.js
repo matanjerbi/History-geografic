@@ -109,6 +109,8 @@ export function initStory(ctx) {
       if (i) seg.shift();
       pts.push(...seg);
     }
+    for (let i = pts.length - 1; i > 0; i--) if (pts[i].distanceTo(pts[i - 1]) < 1e-5) pts.splice(i, 1);
+    if (pts.length < 2) pts.push(pts[0].clone().multiplyScalar(1.0001).add(new THREE.Vector3(1e-4, 0, 0)));
     let len = 0;
     for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]);
     // lift above the surface with a gentle arch along the route
@@ -151,7 +153,7 @@ export function initStory(ctx) {
       o.head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
       o.head.material.opacity = k >= 1 ? 0.85 : 1;
       if (o.label) placeHtml(o.label, p, k > 0 ? 1 : 0, 'chip');
-    } else if (o.label) o.label.style.opacity = 0;
+    } else if (o.label) { o.label.style.opacity = 0; o.label.style.visibility = 'hidden'; }
   }
 
   function makeBattle(act, nuke = false) {
@@ -364,7 +366,8 @@ export function initStory(ctx) {
     const camDir = _v.copy(camera.position).sub(P).normalize();
     const facing = P.clone().normalize().dot(camDir);
     _v.copy(P).project(camera);
-    if (_v.z > 1 || facing < 0.05) { el.style.opacity = 0; return; }
+    if (_v.z > 1 || facing < 0.05 || op <= 0) { el.style.opacity = 0; el.style.visibility = 'hidden'; return; }
+    el.style.visibility = 'visible';
     const x = (_v.x + 1) / 2 * innerWidth, y = (1 - _v.y) / 2 * innerHeight;
     const off = kind === 'card' ? 'translate(-50%, calc(-100% - 26px))' : kind === 'chip' ? 'translate(-50%, calc(-100% - 14px))' : kind === 'pin' ? 'translate(-100%, -50%)' : 'translate(-50%, -50%)';
     el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${off}`;

@@ -45,6 +45,7 @@ controls.enabled = false;
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new ShaderPass(S.sanitizeShader));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.5, 0.35);
 composer.addPass(bloom);
 const finalPass = new ShaderPass(S.finalShader);

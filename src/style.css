@@ -204,22 +204,22 @@ body.story #year-hud { top: 74px; }
 body.story #year-sub { display: none; }
 
 .army-chip { position: absolute; top: 0; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap;
-  background: color-mix(in srgb, var(--c) 30%, rgba(8,10,20,.85)); border: 1px solid var(--c); color: #fff; box-shadow: 0 0 18px color-mix(in srgb, var(--c) 55%, transparent); opacity: 0; will-change: transform, opacity; }
+  background: color-mix(in srgb, var(--c) 30%, rgba(8,10,20,.85)); border: 1px solid var(--c); color: #fff; box-shadow: 0 0 18px color-mix(in srgb, var(--c) 55%, transparent); opacity: 0; visibility: hidden; }
 .army-chip .ic { font-size: 14px; }
 .battle-card { position: absolute; top: 0; left: 0; min-width: 170px; max-width: 250px; padding: 9px 13px 10px; border-radius: 14px; text-align: center;
-  background: rgba(20, 8, 4, .82); border: 1px solid rgba(255, 138, 61, .7); box-shadow: 0 0 30px rgba(255, 110, 40, .35), 0 10px 30px rgba(0,0,0,.5);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; will-change: transform, opacity; animation: pop .6s var(--ease) both; }
+  background: rgba(22, 10, 5, .93); border: 1px solid rgba(255, 138, 61, .7); box-shadow: 0 0 30px rgba(255, 110, 40, .35), 0 10px 30px rgba(0,0,0,.5);
+  opacity: 0; visibility: hidden; animation: pop .6s var(--ease) both; }
 .battle-card .bc-t { font-family: var(--serif); font-weight: 900; font-size: 17px; color: #fff3e0; }
 .battle-card .bc-y { font-size: 12px; color: #ffb47a; margin-top: 1px; }
 .battle-card .bc-r { font-size: 12.5px; color: rgba(255,240,225,.9); margin-top: 4px; line-height: 1.4; }
 .battle-card.nuke { border-color: #fff3c4; background: rgba(30, 26, 10, .85); box-shadow: 0 0 50px rgba(255, 240, 180, .5); }
-.battle-mark { position: absolute; top: 0; left: 0; font-size: 18px; filter: drop-shadow(0 0 8px rgba(255,120,40,.9)); opacity: 0; will-change: transform, opacity; }
+.battle-mark { position: absolute; top: 0; left: 0; font-size: 18px; filter: drop-shadow(0 0 8px rgba(255,120,40,.9)); opacity: 0; visibility: hidden; }
 .battle-mark.old { font-size: 13px; filter: drop-shadow(0 0 4px #000); }
 @keyframes pop { from { scale: .6; } 60% { scale: 1.08; } to { scale: 1; } }
-.story-pin { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; opacity: 0; will-change: transform, opacity; flex-direction: row-reverse; }
+.story-pin { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; opacity: 0; visibility: hidden; flex-direction: row-reverse; }
 .story-pin .dot { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle, #fff, var(--c)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent), 0 0 16px var(--c); flex: none; }
 .story-pin .tx { font-size: 14px; font-weight: 700; color: #fff; padding: 4px 10px; border-radius: 10px; background: rgba(8,10,20,.72); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
-.zone-label { position: absolute; top: 0; left: 0; font-family: var(--serif); font-weight: 700; font-size: clamp(15px, 1.6vw, 21px); color: #fff; white-space: nowrap; text-shadow: 0 0 14px var(--c), 0 0 4px #000, 0 2px 10px #000; opacity: 0; will-change: transform, opacity; }
+.zone-label { position: absolute; top: 0; left: 0; font-family: var(--serif); font-weight: 700; font-size: clamp(15px, 1.6vw, 21px); color: #fff; white-space: nowrap; text-shadow: 0 0 14px var(--c), 0 0 4px #000, 0 2px 10px #000; opacity: 0; visibility: hidden; }
 
 #snow { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity 1.5s;
   background-image: radial-gradient(2px 2px at 20px 30px, #fff, transparent), radial-gradient(2px 2px at 140px 80px, #fff, transparent), radial-gradient(1.5px 1.5px at 90px 150px, #fff, transparent), radial-gradient(2.5px 2.5px at 200px 200px, #fff, transparent), radial-gradient(1.5px 1.5px at 260px 40px, #fff, transparent);
