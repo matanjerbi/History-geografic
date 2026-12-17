@@ -653,8 +653,11 @@ async function searchWiki(q, hint = '') {
     const url = 'https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srsearch=' + encodeURIComponent(q + (hint ? ' ' + hint : ''));
     const j = await (await fetch(url)).json();
     const hits = (j.query?.search || []).map(h => h.title).filter(t => !/\(פירושונים\)/.test(t));
-    const ranked = [...hits.filter(t => t.startsWith(q)), ...hits.filter(t => !t.startsWith(q))];
-    for (const t of ranked.slice(0, 4)) { const s = await summaryOf(t); if (s) return s; }
+    // only accept a title that is really the same name (e.g. "בנטו" → "בנטו (עמים)"), never a loose full-text hit
+    const norm = x => x.replace(/\s*\(.*\)\s*/g, '').replace(/^ה/, '').replace(/ים$|ות$/, '').trim();
+    const nq = norm(q);
+    const ranked = hits.filter(t => t.startsWith(q) || norm(t) === nq);
+    for (const t of ranked.slice(0, 3)) { const s = await summaryOf(t); if (s) return s; }
   } catch { /* offline or blocked */ }
   return null;
 }
