@@ -11,9 +11,25 @@ import { SpaceAudio } from './audio.js';
 import { initStory } from './story.js';
 
 const $ = id => document.getElementById(id);
-const hasWebGL = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
+// Check WebGL with a throwaway context, and release it right away so it doesn't use up one of the browser's slots
+const hasWebGL = () => {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch { return false; }
+};
+function glFail(lost) {
+  const box = $('progress-text');
+  box.innerHTML = `${lost ? 'התצוגה התלת־ממדית נפלה (הדפדפן עצר את כרטיס המסך).' : 'הדפדפן לא מאפשר כרגע תצוגה תלת־ממדית (WebGL).'}
+    <div class="gl-help">לרוב זה זמני: הדפדפן חוסם תלת־ממד אחרי שכרטיס המסך עמוס. סגרו כרטיסיות פתוחות (במיוחד של אתרים תלת־ממדיים), ואם לא עוזר, סגרו את Chrome לגמרי ופתחו מחדש.</div>
+    <button class="pill-btn gold gl-retry" onclick="location.reload()">↻ נסה שוב</button>`;
+  document.getElementById('intro')?.classList.add('gl-failed');
+}
 if (!hasWebGL()) {
-  $('progress-text').textContent = 'מכונת הזמן צריכה האצה גרפית (WebGL). נסה בדפדפן Chrome או Safari עדכני.';
+  glFail(false);
   throw new Error('WebGL not available');
 }
 const TEST = new URLSearchParams(location.search).has('test');
@@ -25,8 +41,14 @@ const DEG = Math.PI / 180;
 // Scene
 // =====================================================================
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: TEST });
-const DPR = Math.min(devicePixelRatio || 1, isMobile ? 1.75 : 2);
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, preserveDrawingBuffer: TEST, powerPreference: isMobile ? 'default' : 'high-performance' });
+} catch (e) { glFail(false); throw e; }
+// If the GPU drops the context (memory pressure on phones), don't freeze — tell the user and offer a reload
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); glFail(true); const i = $('intro'); i.classList.remove('gone'); i.style.display = ''; i.style.opacity = 1; i.style.zIndex = 100; });
+canvas.addEventListener('webglcontextrestored', () => location.reload());
+const DPR = Math.min(devicePixelRatio || 1, isMobile ? 1.5 : 2);
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.setClearColor(0x03040a, 1);
