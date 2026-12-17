@@ -323,3 +323,7 @@ body.story #story-hud { transform: translate(-50%, 0); }
   #chapters-btn { font-size: 0; width: 42px; padding: 0; }
   #chapters-btn::before { content: '📖'; font-size: 17px; }
 }
+
+.card-note { display: none; margin-top: 14px; padding: 11px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.65; color: rgba(243,239,230,.88); background: rgba(232,194,122,.07); border: 1px solid rgba(232,194,122,.22); }
+.card-note b { color: var(--gold-2); }
+.note-warn { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,180,90,.35); color: #ffd6a3; }

@@ -78,7 +78,15 @@ function eraOf(y) {
   return 'העידן המודרני';
 }
 const CULTURE_RE = /hunter|gatherer|nomad|tribe|culture|farmer|peoples|pastoral|fichers|foraging|cultures|Mesolithic|Neolithic|Bronze Age|chiefdom|city-states|states and|kingdoms and|minor/i;
-const isCulture = f => CULTURE_RE.test(f.n) || CULTURE_RE.test(f.s);
+// Names of peoples and language families that the dataset paints as large areas but that were never states
+const PEOPLES_RE = /^(Bantu|Bantu peoples|Khoisan|Semites|Dravidians|Austronesians|Papuans?|Papu|Malays?|Berbers|Celts|Slavs|Slavonic tribes|Slavic tribes|Germanic tribes|Balts|Baltic tribes|Finns|Sami|Saami|Samis|Sámi|Inuit|Inupiaq|Inupiat|Thule|Dorset|Arabs|Bedouins|Tungus|Tungusic Tribes|Siberians|Turcik tribes|Mon-Khmer|Tibeto-Burmanese|Malagasy|Vazimba|Paleo-Koreans|Cushites|Oromo|Azandes|Mandes|Tuaregs|Iranian pastoralists|Vedic Aryans|Proto-.*|Aboriginal.*|Archaic .*|Andronovo|Afanasevo|Karasuk culture|Yamnaya culture|Kurykans|Donghu tribes|Yuezhi|Ainu|Maori|Maoris|Māori|Quechua|Aymara.*|Tupis|Charrúa|Taino|Lokono.*|Yanomami|Cree|Apache|Navajo|Hopi|Pueblos|Comanche|Cherokee|Iroquois|Huron|Algonquin|Shoshoni|Ute|Crow|Kiowa|Arapaho|Osage|Natchez|Delaware|Shawnee|Illinois|Pomo|Athabaskan|Athabascan|Assiniboin|Mardu|Wiradjuri|Koryaks|Chukchi|Nenets|Nganasan|Khanty|Komi|Mari|Mordvinians|Permians|Karelians|Veps|Chuds|Ests|Curonians|Kryvichs|Severians|Polyanians|Polanes|Bashkirs|Beja people|Bega|Blemmyes|Frisians|Norsemen|Northmen|Anatolian tribes)$/i;
+const isPeople = f => PEOPLES_RE.test(f.n);
+const isCulture = f => CULTURE_RE.test(f.n) || CULTURE_RE.test(f.s) || isPeople(f);
+// Where the dataset paints a group earlier or wider than it really was
+const ANACHRONISM = {
+  'Bantu': { before: -1500, note: 'שימו לב: בשנה הזו דוברי שפות הבנטו עדיין חיו בעיקר באזור קמרון וניגריה של היום. ההתפשטות שלהם על פני מרכז, מזרח ודרום אפריקה התרחשה בהדרגה, בערך לפני 4,000 עד 2,000 שנה, והגיעה לדרום אפריקה רק בסביבות שנת 1000 לספירה. המאגר מציג כאן את התפרוסת המאוחרת שלהם.' },
+  'Bantu peoples': { before: -1500, note: 'שימו לב: בשנה הזו דוברי שפות הבנטו עדיין חיו בעיקר באזור קמרון וניגריה של היום. ההתפשטות שלהם על פני מרכז, מזרח ודרום אפריקה התרחשה בהדרגה, בערך לפני 4,000 עד 2,000 שנה, והגיעה לדרום אפריקה רק בסביבות שנת 1000 לספירה. המאגר מציג כאן את התפרוסת המאוחרת שלהם.' }
+};
 
 // stable colours per polity (colonies share the colour of their ruler)
 const ICONIC = {
@@ -638,15 +646,28 @@ function refreshSelection() {
 const G = { introDone: false, cinematic: true, selRegion: null, selPoint: null, lastInteraction: 0 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const summaries = new Map();
-function wiki(title) {
+const summaryOf = t => fetch('https://he.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(t.replace(/ /g, '_')))
+  .then(r => (r.ok ? r.json() : null)).then(j => (j && j.type !== 'disambiguation' ? j : null)).catch(() => null);
+async function searchWiki(q, hint = '') {
+  try {
+    const url = 'https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srsearch=' + encodeURIComponent(q + (hint ? ' ' + hint : ''));
+    const j = await (await fetch(url)).json();
+    const hits = (j.query?.search || []).map(h => h.title).filter(t => !/\(פירושונים\)/.test(t));
+    // prefer "בנטו (עמים)" style titles that start with the searched name
+    const ranked = [...hits.filter(t => t.startsWith(q)), ...hits.filter(t => !t.startsWith(q))];
+    for (const t of ranked.slice(0, 4)) { const s = await summaryOf(t); if (s) return s; }
+  } catch { /* offline or blocked */ }
+  return null;
+}
+function wiki(title, { hint = '' } = {}) {
   if (!title) return Promise.resolve(null);
-  if (summaries.has(title)) return summaries.get(title);
-  const p = fetch('https://he.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')))
-    .then(r => (r.ok ? r.json() : null)).then(j => (j && j.type !== 'disambiguation' ? j : null)).catch(() => null);
-  summaries.set(title, p);
+  const key = title + '|' + hint;
+  if (summaries.has(key)) return summaries.get(key);
+  const p = summaryOf(title).then(s => s || searchWiki(title, hint));
+  summaries.set(key, p);
   return p;
 }
-function openCard({ accent, kicker, title, sub, text, wikiTitle, actions = '', extra = '' }) {
+function openCard({ accent, kicker, title, sub, text, wikiTitle, wikiHint = '', note = '', actions = '', extra = '' }) {
   document.documentElement.style.setProperty('--accent', accent);
   $('card-kicker').innerHTML = kicker;
   $('card-title').textContent = title;
@@ -654,13 +675,15 @@ function openCard({ accent, kicker, title, sub, text, wikiTitle, actions = '', e
   $('card-text').innerHTML = text ? esc(text) : '<div class="skeleton"></div><div class="skeleton" style="width:88%"></div><div class="skeleton" style="width:72%"></div>';
   $('card-actions').innerHTML = actions;
   $('card-extra').innerHTML = extra;
+  $('card-note').innerHTML = note;
+  $('card-note').style.display = note ? 'block' : 'none';
   const hero = $('card-hero');
   hero.classList.remove('has'); hero.style.backgroundImage = '';
   $('card').classList.add('open');
   $('card').scrollTop = 0;
   const token = Symbol();
   G.cardToken = token;
-  wiki(wikiTitle).then(s => {
+  wiki(wikiTitle, { hint: wikiHint }).then(s => {
     if (G.cardToken !== token) return;
     if (s) {
       if (!text) $('card-text').textContent = s.extract && s.extract.length > 560 ? s.extract.slice(0, s.extract.lastIndexOf(' ', 540)) + '…' : (s.extract || '');
@@ -673,7 +696,10 @@ function openCard({ accent, kicker, title, sub, text, wikiTitle, actions = '', e
       }
       const link = `<a class="pill-btn" target="_blank" rel="noopener" href="https://he.wikipedia.org/wiki/${encodeURIComponent(s.title.replace(/ /g, '_'))}">קרא בוויקיפדיה ↗</a>`;
       $('card-actions').insertAdjacentHTML('afterbegin', link);
-    } else if (!text) $('card-text').textContent = 'אין תקציר בוויקיפדיה העברית לערך הזה.';
+    } else {
+      if (!text) $('card-text').textContent = 'לא נמצא תקציר אוטומטי בוויקיפדיה העברית.';
+      if (wikiTitle) $('card-actions').insertAdjacentHTML('afterbegin', `<a class="pill-btn" target="_blank" rel="noopener" href="https://he.wikipedia.org/w/index.php?search=${encodeURIComponent(wikiTitle + (wikiHint ? ' ' + wikiHint : ''))}">חפש בוויקיפדיה ↗</a>`);
+    }
   });
 }
 function closeCard() {
@@ -708,11 +734,16 @@ async function openRegion(lat, lon) {
   audio.chime(3, false);
   const cult = isCulture(f);
   const ruler = f.s && f.s !== f.n ? `<br/>תחת שלטון: <b>${esc(f.hs || f.s)}</b>` : '';
-  const wikiTitle = (f.h || '').replace(/\s*\(.*\)\s*/g, '').replace(/^ה(?=אימפריה|ממלכה|ח'ליפות|סולטנות|חאנות|רפובליקה|קיסרות)/, 'ה') || null;
+  const wikiTitle = (f.h || '').replace(/\s*\(.*\)\s*/g, '').replace(/^ה(?=[א-ת])(?=עמים|שבטים)/, '') || null;
+  const people = isPeople(f);
+  let note = '';
+  if (cult) note = `<b>${people ? 'קבוצת עמים, לא מדינה.' : 'אזור תרבות, לא מדינה.'}</b> ${people ? 'השם מתאר עמים רבים שחלקו משפחת שפות או מוצא משותף, ולא שלטון אחד.' : 'השטח מסמן אזור שבו חיו קהילות עם אורח חיים דומה (ציידים, נוודים, חקלאים), ולא ממלכה מאורגנת.'} הגבולות כאן משוערים מאוד.`;
+  const ana = ANACHRONISM[f.n];
+  if (ana && sn.year < ana.before) note += `<div class="note-warn">⚠️ ${ana.note}</div>`;
   openCard({
-    accent: '#' + col.getHexString(), kicker: cult ? '🌾 תרבות ועמים' : '👑 ממלכה ומדינה', title: f.h || f.n,
+    accent: '#' + col.getHexString(), kicker: cult ? (people ? '🧭 קבוצת עמים' : '🌾 אזור תרבות') : '👑 ממלכה ומדינה', title: f.h || f.n,
     sub: `${f.h ? esc(f.n) + ' · ' : ''}${fmtYear(sn.year)}${ruler}<br/>${AREA(f.a)} · ${PREC[f.b] || ''}`,
-    wikiTitle,
+    wikiTitle, wikiHint: people ? 'עמים' : '', note,
     actions: `<button class="pill-btn gold" id="hist-btn">⏳ מה היה כאן לאורך ההיסטוריה?</button>`
   });
   $('hist-btn').onclick = () => placeHistory(lat, lon);
