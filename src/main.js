@@ -646,28 +646,47 @@ function refreshSelection() {
 const G = { introDone: false, cinematic: true, selRegion: null, selPoint: null, lastInteraction: 0 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const summaries = new Map();
-const summaryOf = t => fetch('https://he.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(t.replace(/ /g, '_')))
-  .then(r => (r.ok ? r.json() : null)).then(j => (j && j.type !== 'disambiguation' ? j : null)).catch(() => null);
+const summaryOf = (t, lang = 'he') => fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/` + encodeURIComponent(t.replace(/ /g, '_')))
+  .then(r => (r.ok ? r.json() : null)).then(j => (j && j.type !== 'disambiguation' ? Object.assign(j, { lang }) : null)).catch(() => null);
 async function searchWiki(q, hint = '') {
   try {
     const url = 'https://he.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srsearch=' + encodeURIComponent(q + (hint ? ' ' + hint : ''));
     const j = await (await fetch(url)).json();
     const hits = (j.query?.search || []).map(h => h.title).filter(t => !/\(פירושונים\)/.test(t));
-    // prefer "בנטו (עמים)" style titles that start with the searched name
     const ranked = [...hits.filter(t => t.startsWith(q)), ...hits.filter(t => !t.startsWith(q))];
     for (const t of ranked.slice(0, 4)) { const s = await summaryOf(t); if (s) return s; }
   } catch { /* offline or blocked */ }
   return null;
 }
-function wiki(title, { hint = '' } = {}) {
-  if (!title) return Promise.resolve(null);
-  const key = title + '|' + hint;
+// English names whose main English article is about something else (a county, a profession, a river…)
+const EN_BAD = new Set(['Thai', 'Oxus', 'Miller', 'Porter', 'Dorset', 'Thule', 'Pagan', 'Kent', 'Essex', 'Cycladic', 'Kasi', 'Malla', 'Kuru', 'Avanti', 'Vatsa', 'Kosala', 'Boe', 'Copena', 'Goodall Focus', 'Maan', 'Wu', 'Yue', 'Han', 'Liao', 'Qin', 'Saba', 'Beaker', 'Puri', 'Uru', 'Qom', 'Rama', 'Nasa', 'Erie', 'Yana', 'Shasta', 'Nawa', 'Deni', 'Hoti', 'Kolla', 'Leco', 'Chalon', 'Pasto', 'Pech', 'Kriol', 'Maká', 'Awá', 'Wari', 'Delaware', 'Huron', 'Chinook', 'Georgia', 'Congo', 'Punjab', 'Bengal', 'Gujarat', 'Sind', 'minor states', 'city-states', 'Islamic states']);
+async function enToHe(en) {
+  if (!en || EN_BAD.has(en)) return null;
+  try {
+    const u = 'https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', redirects: '1', prop: 'langlinks|pageprops', lllang: 'he', ppprop: 'disambiguation', titles: en });
+    const j = await (await fetch(u)).json();
+    const pg = Object.values(j.query?.pages || {})[0];
+    if (!pg || pg.missing !== undefined || pg.pageprops?.disambiguation !== undefined) return null;
+    if (pg.langlinks?.[0]) { const s = await summaryOf(pg.langlinks[0]['*']); if (s) return s; }
+    return summaryOf(pg.title, 'en');
+  } catch { return null; }
+}
+// Lookup chain: exact Hebrew title → Hebrew article linked from English Wikipedia → English summary → Hebrew search
+function wiki(title, { hint = '', en = '' } = {}) {
+  if (!title && !en) return Promise.resolve(null);
+  const key = (title || '') + '|' + hint + '|' + en;
   if (summaries.has(key)) return summaries.get(key);
-  const p = summaryOf(title).then(s => s || searchWiki(title, hint));
+  const p = (async () => {
+    if (title) { const s = await summaryOf(title); if (s) return s; }
+    const viaEn = await enToHe(en);
+    if (viaEn && viaEn.lang === 'he') return viaEn;
+    if (title) { const s = await searchWiki(title, hint); if (s) return s; }
+    return viaEn;
+  })();
   summaries.set(key, p);
   return p;
 }
-function openCard({ accent, kicker, title, sub, text, wikiTitle, wikiHint = '', note = '', actions = '', extra = '' }) {
+function openCard({ accent, kicker, title, sub, text, wikiTitle, wikiHint = '', wikiEn = '', note = '', actions = '', extra = '' }) {
   document.documentElement.style.setProperty('--accent', accent);
   $('card-kicker').innerHTML = kicker;
   $('card-title').textContent = title;
@@ -675,6 +694,7 @@ function openCard({ accent, kicker, title, sub, text, wikiTitle, wikiHint = '', 
   $('card-text').innerHTML = text ? esc(text) : '<div class="skeleton"></div><div class="skeleton" style="width:88%"></div><div class="skeleton" style="width:72%"></div>';
   $('card-actions').innerHTML = actions;
   $('card-extra').innerHTML = extra;
+  $('card-text').dir = 'rtl'; $('wiki-en-tag')?.remove();
   $('card-note').innerHTML = note;
   $('card-note').style.display = note ? 'block' : 'none';
   const hero = $('card-hero');
@@ -683,7 +703,7 @@ function openCard({ accent, kicker, title, sub, text, wikiTitle, wikiHint = '', 
   $('card').scrollTop = 0;
   const token = Symbol();
   G.cardToken = token;
-  wiki(wikiTitle, { hint: wikiHint }).then(s => {
+  wiki(wikiTitle, { hint: wikiHint, en: wikiEn }).then(s => {
     if (G.cardToken !== token) return;
     if (s) {
       if (!text) $('card-text').textContent = s.extract && s.extract.length > 560 ? s.extract.slice(0, s.extract.lastIndexOf(' ', 540)) + '…' : (s.extract || '');
@@ -694,11 +714,14 @@ function openCard({ accent, kicker, title, sub, text, wikiTitle, wikiHint = '', 
         pre.onload = () => { if (G.cardToken === token) { hero.style.backgroundImage = `url("${src}")`; hero.classList.add('has'); } };
         pre.src = src;
       }
-      const link = `<a class="pill-btn" target="_blank" rel="noopener" href="https://he.wikipedia.org/wiki/${encodeURIComponent(s.title.replace(/ /g, '_'))}">קרא בוויקיפדיה ↗</a>`;
+      const isEn = s.lang === 'en';
+      if (isEn && !text) { $('card-text').dir = 'ltr'; $('card-text').insertAdjacentHTML('beforebegin', '<div class="wiki-en-tag" id="wiki-en-tag">אין ערך בעברית · תקציר מוויקיפדיה האנגלית</div>'); }
+      const link = `<a class="pill-btn" target="_blank" rel="noopener" href="https://${s.lang}.wikipedia.org/wiki/${encodeURIComponent(s.title.replace(/ /g, '_'))}">${isEn ? 'Wikipedia (EN)' : 'קרא בוויקיפדיה'} ↗</a>`;
       $('card-actions').insertAdjacentHTML('afterbegin', link);
     } else {
       if (!text) $('card-text').textContent = 'לא נמצא תקציר אוטומטי בוויקיפדיה העברית.';
-      if (wikiTitle) $('card-actions').insertAdjacentHTML('afterbegin', `<a class="pill-btn" target="_blank" rel="noopener" href="https://he.wikipedia.org/w/index.php?search=${encodeURIComponent(wikiTitle + (wikiHint ? ' ' + wikiHint : ''))}">חפש בוויקיפדיה ↗</a>`);
+      const q = wikiTitle ? wikiTitle + (wikiHint ? ' ' + wikiHint : '') : wikiEn;
+      if (q) $('card-actions').insertAdjacentHTML('afterbegin', `<a class="pill-btn" target="_blank" rel="noopener" href="https://${wikiTitle ? 'he' : 'en'}.wikipedia.org/w/index.php?search=${encodeURIComponent(q)}">חפש בוויקיפדיה ↗</a>`);
     }
   });
 }
@@ -743,7 +766,7 @@ async function openRegion(lat, lon) {
   openCard({
     accent: '#' + col.getHexString(), kicker: cult ? (people ? '🧭 קבוצת עמים' : '🌾 אזור תרבות') : '👑 ממלכה ומדינה', title: f.h || f.n,
     sub: `${f.h ? esc(f.n) + ' · ' : ''}${fmtYear(sn.year)}${ruler}<br/>${AREA(f.a)} · ${PREC[f.b] || ''}`,
-    wikiTitle, wikiHint: people ? 'עמים' : '', note,
+    wikiTitle, wikiHint: people ? 'עמים' : '', wikiEn: f.n, note,
     actions: `<button class="pill-btn gold" id="hist-btn">⏳ מה היה כאן לאורך ההיסטוריה?</button>`
   });
   $('hist-btn').onclick = () => placeHistory(lat, lon);
