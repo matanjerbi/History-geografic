@@ -102,7 +102,11 @@ function eraOf(y) {
 const CULTURE_RE = /hunter|gatherer|nomad|tribe|culture|farmer|peoples|pastoral|fichers|foraging|cultures|Mesolithic|Neolithic|Bronze Age|chiefdom|city-states|states and|kingdoms and|minor/i;
 // Names of peoples and language families that the dataset paints as large areas but that were never states
 const PEOPLES_RE = /^(Bantu|Bantu peoples|Khoisan|Semites|Dravidians|Austronesians|Papuans?|Papu|Malays?|Berbers|Celts|Slavs|Slavonic tribes|Slavic tribes|Germanic tribes|Balts|Baltic tribes|Finns|Sami|Saami|Samis|Sámi|Inuit|Inupiaq|Inupiat|Thule|Dorset|Arabs|Bedouins|Tungus|Tungusic Tribes|Siberians|Turcik tribes|Mon-Khmer|Tibeto-Burmanese|Malagasy|Vazimba|Paleo-Koreans|Cushites|Oromo|Azandes|Mandes|Tuaregs|Iranian pastoralists|Vedic Aryans|Proto-.*|Aboriginal.*|Archaic .*|Andronovo|Afanasevo|Karasuk culture|Yamnaya culture|Kurykans|Donghu tribes|Yuezhi|Ainu|Maori|Maoris|Māori|Quechua|Aymara.*|Tupis|Charrúa|Taino|Lokono.*|Yanomami|Cree|Apache|Navajo|Hopi|Pueblos|Comanche|Cherokee|Iroquois|Huron|Algonquin|Shoshoni|Ute|Crow|Kiowa|Arapaho|Osage|Natchez|Delaware|Shawnee|Illinois|Pomo|Athabaskan|Athabascan|Assiniboin|Mardu|Wiradjuri|Koryaks|Chukchi|Nenets|Nganasan|Khanty|Komi|Mari|Mordvinians|Permians|Karelians|Veps|Chuds|Ests|Curonians|Kryvichs|Severians|Polyanians|Polanes|Bashkirs|Beja people|Bega|Blemmyes|Frisians|Norsemen|Northmen|Anatolian tribes)$/i;
-const isPeople = f => PEOPLES_RE.test(f.n);
+const NATION_RE = /\(|\/|[^\u0000-\u024F\s'’ʼ.,\-]/; // e.g. 'Wallmapu (Mapuche)', 'Anishinabewaki ᐊᓂᔑᓈᐯᐗᑭ'
+const STATE_WORD_RE = /Empire|Kingdom|Caliphate|Khanate|Sultanate|Japan|Hungary|Triple Alliance|Viceroyalty|Confedera|States|Colon|Spanish|Portug|British|French|Dutch|Danish|Russian|Florida|Brazil|Louisiana|Quebec|Canada|Mexic|United|Republic|Guian|Guyana|Surinam|Rupert|New |Peru|Granada|Plata|Argentin|Chile|Colombia|Venezuela|Bolivia|Paraguay|Uruguay|Ecuador|Greenland|Newfoundland|Muisca|Chimú|Hawai|Cuba|Haiti|Jamaica|Panama|Costa|Nicaragua|Honduras|Salvador|Guatemala|Belize|Texas|Alaska|Dominic|Puerto|Bahamas|Trinidad|Territor|Province/;
+// In the Americas the dataset draws hundreds of Native nations as separate polygons; they are peoples, not states
+const isAmericanNation = f => f.l && f.l[0] < -30 && f.l[0] > -170 && !STATE_WORD_RE.test(f.n) && !CULTURE_RE.test(f.n);
+const isPeople = f => PEOPLES_RE.test(f.n) || (NATION_RE.test(f.n) && !STATE_WORD_RE.test(f.n)) || isAmericanNation(f);
 const isCulture = f => CULTURE_RE.test(f.n) || CULTURE_RE.test(f.s) || isPeople(f);
 // Where the dataset paints a group earlier or wider than it really was
 const ANACHRONISM = {
@@ -209,13 +213,14 @@ function buildTexture(snap) {
   ctx.setLineDash([]);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.anisotropy = isMobile ? 4 : renderer.capabilities.getMaxAnisotropy();
   tex.generateMipmaps = true;
   texCache.set(snap.year, tex);
   // keep GPU memory bounded
-  if (texCache.size > 4) {
+  const KEEP = isMobile ? 3 : 4;
+  if (texCache.size > KEEP) {
     for (const [y, t] of texCache) {
-      if (y !== T.a && y !== T.b && y !== snap.year) { t.dispose(); texCache.delete(y); if (texCache.size <= 4) break; }
+      if (y !== T.a && y !== T.b && y !== snap.year) { t.dispose(); texCache.delete(y); if (texCache.size <= KEEP) break; }
     }
   }
   return tex;
@@ -234,9 +239,9 @@ let globe, globeMat, atmo, cityPts;
 async function buildWorld(onProgress) {
   const loader = new THREE.TextureLoader();
   const load = url => new Promise((res, rej) => loader.load(url, t => { onProgress(); res(t); }, undefined, rej));
-  const [day, night, topo, water] = await Promise.all([load('/tex/earth-blue-marble.jpg'), load('/tex/earth-night.jpg'), load('/tex/earth-topology.png'), load('/tex/earth-water.png')]);
+  const [day, night, topo, water] = await Promise.all([load(isMobile ? '/tex/m-earth-blue-marble.jpg' : '/tex/earth-blue-marble.jpg'), load(isMobile ? '/tex/m-earth-night.jpg' : '/tex/earth-night.jpg'), load('/tex/earth-topology.png'), load('/tex/earth-water.png')]);
   day.colorSpace = THREE.SRGBColorSpace; night.colorSpace = THREE.SRGBColorSpace;
-  [day, night, topo, water].forEach(t => { t.anisotropy = renderer.capabilities.getMaxAnisotropy(); });
+  [day, night, topo, water].forEach(t => { t.anisotropy = isMobile ? 4 : renderer.capabilities.getMaxAnisotropy(); });
   globeMat = new THREE.ShaderMaterial({
     uniforms: {
       uDay: { value: day }, uNight: { value: night }, uTopo: { value: topo }, uWater: { value: water },
@@ -685,6 +690,8 @@ async function searchWiki(q, hint = '') {
 }
 // English names whose main English article is about something else (a county, a profession, a river…)
 const EN_BAD = new Set(['Thai', 'Oxus', 'Miller', 'Porter', 'Dorset', 'Thule', 'Pagan', 'Kent', 'Essex', 'Cycladic', 'Kasi', 'Malla', 'Kuru', 'Avanti', 'Vatsa', 'Kosala', 'Boe', 'Copena', 'Goodall Focus', 'Maan', 'Wu', 'Yue', 'Han', 'Liao', 'Qin', 'Saba', 'Beaker', 'Puri', 'Uru', 'Qom', 'Rama', 'Nasa', 'Erie', 'Yana', 'Shasta', 'Nawa', 'Deni', 'Hoti', 'Kolla', 'Leco', 'Chalon', 'Pasto', 'Pech', 'Kriol', 'Maká', 'Awá', 'Wari', 'Delaware', 'Huron', 'Chinook', 'Georgia', 'Congo', 'Punjab', 'Bengal', 'Gujarat', 'Sind', 'minor states', 'city-states', 'Islamic states']);
+// 'Wallmapu (Mapuche)' → 'Mapuche'; 'Anishinabewaki ᐊᓂᔑᓈᐯᐗᑭ' → 'Anishinabewaki'
+const enName = n => { const m = n.match(/\(([^)]+)\)/); let x = m ? m[1].split(/[\/,]/)[0] : n.split('/')[0]; x = x.replace(/[^\u0000-\u024F\s'’.\-]/g, '').replace(/\s+/g, ' ').trim(); return x === 'Anishinabewaki' ? 'Anishinaabe' : x; };
 async function enToHe(en) {
   if (!en || EN_BAD.has(en)) return null;
   try {
@@ -791,7 +798,7 @@ async function openRegion(lat, lon) {
   openCard({
     accent: '#' + col.getHexString(), kicker: cult ? (people ? '🧭 קבוצת עמים' : '🌾 אזור תרבות') : '👑 ממלכה ומדינה', title: f.h || f.n,
     sub: `${f.h ? esc(f.n) + ' · ' : ''}${fmtYear(sn.year)}${ruler}<br/>${AREA(f.a)} · ${PREC[f.b] || ''}`,
-    wikiTitle, wikiHint: people ? 'עמים' : '', wikiEn: f.n, note,
+    wikiTitle, wikiHint: people ? 'עמים' : '', wikiEn: enName(f.n), note,
     actions: `<button class="pill-btn gold" id="hist-btn">⏳ מה היה כאן לאורך ההיסטוריה?</button>`
   });
   $('hist-btn').onclick = () => placeHistory(lat, lon);
